@@ -1,0 +1,89 @@
+{
+  "profile": "kronoia",
+  "emitter": "kronoia/1.0",
+  "spec": "causal-seal/1.0",
+  "description": "Parameter dictionary for seals emitted by KRONOIA, the on-device application that writes daily sky and weather reports for trades. Declares the MEANING, value domain and AUTHORITY of each causal parameter — not how it is computed. Published per Causal Seal SPEC §3.3.",
+  "authority_values": {
+    "observed": "the emitter directly observed the value at generation time",
+    "asserted": "supplied to the emitter without independent verification",
+    "derived": "computed by the emitter from other state",
+    "attested": "produced/verified by a trusted control plane"
+  },
+  "parameters": {
+    "engine.model": {
+      "meaning": "Identifier of the language model that wrote the report.",
+      "domain": "string",
+      "authority": "asserted"
+    },
+    "engine.workspace": {
+      "meaning": "Where the text was written: on the device itself, or by a named online provider.",
+      "domain": "string",
+      "authority": "observed"
+    },
+    "shaping.sector": {
+      "meaning": "The report requested: one of the twelve fields of the application, or two of them combined into a single report (joined by '+', in the order the user chose them), or the anchor section.",
+      "domain": "one of health, sport, farming, gardening, photo, drone, building, diy, sea, planets, stars, events, anchor; or two distinct codes among the first twelve joined by '+' (e.g. 'photo+drone')",
+      "authority": "observed"
+    },
+    "shaping.language": {
+      "meaning": "Language of the report, as an ISO 639-1 code.",
+      "domain": [
+        "fr",
+        "en"
+      ],
+      "authority": "observed"
+    },
+    "context.position": {
+      "meaning": "Position of the report, ROUNDED on a grid of about 2.2 x 2.2 km (above the 3 km2 threshold of an approximate location). The exact position never leaves the device and is not sealed.",
+      "domain": "string 'lat,lon' with three decimals",
+      "authority": "derived"
+    },
+    "context.time_zone": {
+      "meaning": "Time zone of the place, as returned by the weather service, or the device offset when no forecast was available.",
+      "domain": "string",
+      "authority": "observed"
+    },
+    "context.period": {
+      "meaning": "The local day the report covers.",
+      "domain": "ISO 8601 date",
+      "authority": "observed"
+    },
+    "context.produced_local": {
+      "meaning": "Local time at which the report was produced, with its UTC offset. The seal timestamp gives the same instant in UTC. Both come from the device clock: they date the report, they do not prove the date (a trusted timestamp is a certification matter).",
+      "domain": "ISO 8601 date-time with offset",
+      "authority": "observed"
+    },
+    "context.fetched": {
+      "meaning": "When each source was retrieved, as 'name=ISO 8601 UTC' pairs sorted by name and joined by ';'. A forecast changes during the day: the seal records which issue the report relied on.",
+      "domain": "string",
+      "authority": "observed"
+    },
+    "context.sources_count": {
+      "meaning": "Number of source files sealed with the report: the facts given to the writer (faits.json) and the raw responses of each data service.",
+      "domain": "integer",
+      "authority": "observed"
+    },
+    "context.sources_bytes": {
+      "meaning": "Total size in bytes of those sealed source files.",
+      "domain": "integer",
+      "authority": "observed"
+    },
+    "context.sources_digest": {
+      "meaning": "SHA-256 over the sorted list of the sealed source files, one `<sha256>  <filename>` line per file (the sha256sum format). The list itself is written beside the seal as `sources.sha256`, so a third party can recompute both and compare file by file.",
+      "domain": "64 lowercase hex characters",
+      "authority": "observed"
+    },
+    "x.app_version": {
+      "meaning": "Version of the KRONOIA application that produced the report.",
+      "domain": "string",
+      "authority": "observed"
+    }
+  },
+  "notes": [
+    "Parameter class names are fixed by SPEC §3.2 (identity / engine / field / shaping / context / x).",
+    "output_hash is the SHA-256 of the report file (rapport.html) exactly as written in the vault.",
+    "engine.model is 'asserted': the emitter names the model it loaded, without an immutable revision digest. No stronger claim is made.",
+    "Seals emitted by the application carry no 'signature' member. Integrity (Level 1) is offline and free; authenticity (Level 2) and trusted time-stamping are produced server-side.",
+    "The raw responses of the data services are sealed as sources: in case of dispute, what the forecast said at retrieval time can be recovered, not only what the report wrote about it."
+  ]
+}

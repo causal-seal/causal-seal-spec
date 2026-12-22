@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vérification — BATEN CDQ</title>
+<link rel="icon" type="image/x-icon" href="/baten.ico">
+<meta name="description" content="Vérifier qu'un document a été certifié : scannez le tampon, cette page répond.">
+<style>
+* { margin:0; padding:0; box-sizing:border-box }
+body {
+  background:#0a0a0a; color:#d0d0d0;
+  font-family:'SF Mono','Fira Code','Cascadia Code',monospace;
+  min-height:100vh; line-height:1.7; padding:0 20px;
+}
+.bg-grid {
+  position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; opacity:0.03;
+  background-image:linear-gradient(#10b981 1px,transparent 1px),linear-gradient(90deg,#10b981 1px,transparent 1px);
+  background-size:48px 48px;
+}
+.wrap { position:relative; z-index:1; max-width:620px; margin:0 auto; padding:56px 0 80px }
+a { color:#10b981; text-decoration:none }
+a:hover { text-decoration:underline }
+
+.brand { font-size:0.62rem; letter-spacing:4px; text-transform:uppercase; color:#4a4a4a; margin-bottom:44px }
+.brand span { color:#10b981 }
+
+h1 { font-size:1.5rem; color:#fff; font-weight:700; margin-bottom:10px; letter-spacing:-0.3px }
+.lede { color:#9a9a9a; font-size:0.9rem; margin-bottom:34px }
+
+/* ── le verdict ── */
+.verdict { border:1px solid #1a1a1a; border-radius:3px; padding:26px 24px; background:#0d0d0d; margin-bottom:26px }
+.verdict.oui { border-color:#10b98150; background:#0d100e }
+.verdict.non { border-color:#f0a74240; background:#100e0a }
+.verdict .tag { font-size:0.58rem; letter-spacing:2px; text-transform:uppercase; font-weight:700; display:block; margin-bottom:12px }
+.verdict.oui .tag { color:#10b981 }
+.verdict.non .tag { color:#f0a742 }
+.verdict .quoi { color:#fff; font-size:1.05rem; font-weight:700; margin-bottom:12px }
+.verdict p { color:#9a9a9a; font-size:0.85rem; margin-bottom:0 }
+.verdict dl { margin-top:16px; font-size:0.82rem }
+.verdict dt { color:#5a5a5a; font-size:0.58rem; letter-spacing:2px; text-transform:uppercase; margin-top:12px }
+.verdict dd { color:#d0d0d0 }
+
+.hash { font-size:0.72rem; color:#6a6a6a; word-break:break-all; margin-bottom:26px;
+        border-left:2px solid #1a1a1a; padding-left:14px }
+
+h2 { font-size:0.68rem; letter-spacing:4px; text-transform:uppercase; color:#10b981; margin:44px 0 16px; font-weight:700 }
+p { margin-bottom:16px; font-size:0.88rem; color:#9a9a9a }
+.note { font-size:0.78rem; color:#6a6a6a; border-left:2px solid #1a1a1a; padding-left:14px; margin:20px 0 }
+.note strong { color:#9a9a9a }
+
+.btn { display:inline-block; background:#10b981; color:#000; padding:11px 26px; font-size:0.7rem;
+       letter-spacing:2px; text-transform:uppercase; font-weight:700; border-radius:2px; margin-top:6px }
+.btn:hover { background:#0d9668; text-decoration:none }
+
+footer { border-top:1px solid #111; padding:26px 0 0; margin-top:52px; font-size:0.72rem; color:#4a4a4a;
+         display:flex; gap:20px; flex-wrap:wrap }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="wrap">
+
+  <div class="brand">BATEN <span>·</span> CDQ</div>
+
+  <h1>Vérification</h1>
+  <p class="lede" id="lede">Lecture du tampon…</p>
+
+  <div class="hash" id="hash" hidden></div>
+  <div id="verdict"></div>
+
+  <h2 id="h2-suite" hidden>Aller plus loin</h2>
+  <div id="suite" hidden>
+    <p>Cette page dit si l'empreinte a été certifiée, et quand. Pour vérifier
+    que le document lui-même n'a pas bougé, il faut son sceau — le fichier
+    <code>seal.json</code> qui l'accompagne.</p>
+    <a class="btn" href="/verify.html">Vérifier un document</a>
+  </div>
+
+  <footer>
+    <a href="https://causalseal.org">causalseal.org</a>
+    <a href="/verify.html">Vérificateur</a>
+    <a href="/faq.html">Questions</a>
+  </footer>
+
+</div>
+
+<script>
+// ── Ce que cette page fait, et ce qu'elle ne fait pas ────────────────────────
+//
+// Le tampon d'un document porte un DataMatrix menant ici, avec l'empreinte dans
+// l'adresse. On demande au serveur si cette empreinte a été certifiée.
+//
+// ⚠️ ELLE NE VÉRIFIE PAS LE DOCUMENT. Avec une empreinte seule, rien ne peut
+//    être recalculé — c'est `verify.html` qui fait cela, sceau en main, dans le
+//    navigateur. Les deux se complètent, et la page le dit plutôt que de
+//    laisser croire à une preuve complète.
+
+const API = "https://in.baten.ai/api/packs/attest";
+
+function el(id) { return document.getElementById(id); }
+
+function poser(classe, tag, quoi, texte, details) {
+  const d = details ? Object.entries(details).map(
+    ([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("") : "";
+  el("verdict").innerHTML =
+    `<div class="verdict ${classe}">
+       <span class="tag">${tag}</span>
+       <div class="quoi">${quoi}</div>
+       <p>${texte}</p>
+       ${d ? `<dl>${d}</dl>` : ""}
+     </div>`;
+  el("h2-suite").hidden = false;
+  el("suite").hidden = false;
+}
+
+async function verifier() {
+  // L'empreinte vit dans le chemin (/v/abc…) ou en paramètre (?h=abc…).
+  const chemin = location.pathname.replace(/^\/v\/?/, "");
+  const params = new URLSearchParams(location.search);
+  const h = (params.get("h") || chemin || "").toLowerCase().replace(/[^0-9a-f]/g, "");
+
+  if (!h) {
+    el("lede").textContent = "Scannez le tampon d'un document certifié pour arriver ici.";
+    poser("non", "Aucune empreinte", "Rien à vérifier",
+      "Cette adresse attend l'empreinte d'un document. Elle arrive normalement " +
+      "en scannant le code au centre d'un tampon.");
+    return;
+  }
+
+  el("hash").textContent = h;
+  el("hash").hidden = false;
+  el("lede").textContent = "Interrogation du registre…";
+
+  try {
+    const r = await fetch(`${API}?h=${encodeURIComponent(h)}`);
+    const d = await r.json();
+
+    if (!d.ok) throw new Error(d.error || "refus");
+
+    if (d.certified) {
+      el("lede").textContent = "Cette empreinte figure au registre des certifications.";
+      poser("oui", "Certifié", "Ce document a été certifié",
+        "L'empreinte lue dans le tampon correspond à une certification enregistrée. " +
+        "Elle établit qui atteste ce document, et depuis quand.",
+        { "Autorité": d.by || "—", "Certifié le": (d.at || "").slice(0, 10) });
+    } else {
+      // ⚠️ « Pas au registre » ne veut PAS dire « faux ». Un document
+      //    authentique peut n'avoir jamais été certifié : il porte alors une
+      //    signature, pas un tampon. Le dire autrement accuserait à tort.
+      el("lede").textContent = "Cette empreinte ne figure pas au registre.";
+      poser("non", "Non trouvée", "Aucune certification pour cette empreinte",
+        "Le document n'a peut-être jamais été certifié — un rapport signé, sans " +
+        "tampon, est dans ce cas et reste parfaitement valable. Il se peut aussi " +
+        "que l'empreinte ait été mal lue : vérifiez les caractères ci-dessus.");
+    }
+  } catch (e) {
+    // ⚠️ Une panne réseau n'est PAS un verdict. Dire « non certifié » ici
+    //    accuserait un document sur une coupure de connexion.
+    el("lede").textContent = "Le registre est momentanément injoignable.";
+    poser("non", "Indisponible", "Impossible de répondre pour l'instant",
+      "Le registre n'a pas pu être interrogé. Cela ne dit rien du document : " +
+      "réessayez dans un moment.");
+  }
+}
+
+verifier();
+</script>
+</body>
+</html>

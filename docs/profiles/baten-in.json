@@ -63,11 +63,17 @@
       "meaning": "Total size in bytes of those sealed source documents.",
       "domain": "integer",
       "authority": "observed"
+    },
+    "context.sources_digest": {
+      "meaning": "SHA-256 over the sorted list of the sealed source documents, one `<sha256>  <filename>` line per document (the sha256sum format). The list itself is written beside the seal as `sources.sha256`, so a third party can recompute both and compare file by file.",
+      "domain": "64 lowercase hex characters",
+      "authority": "observed"
     }
   },
   "notes": [
     "Parameter class names are fixed by SPEC §3.2 (identity / engine / field / shaping / context / x). BATEN IN previously emitted a 'sources.' class, which is NOT part of the standard and was rejected by the reference verifier; it is now carried under 'context.'.",
     "engine.model is 'asserted': the emitter names the model it loaded, without an immutable revision digest. No stronger claim is made.",
-    "Seals emitted by the application carry no 'signature' member. Integrity (Level 1) is offline and free; authenticity (Level 2) is produced server-side, where the private key resides."
+    "Seals emitted by the application carry no 'signature' member. Integrity (Level 1) is offline and free; authenticity (Level 2) is produced server-side, where the private key resides.",
+    "context.sources_digest binds the seal to the CONTENT of each source, not just their number and total size. Before it, replacing a document with another of the same size left the seal valid over sources that were no longer there."
   ]
 }

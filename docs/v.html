@@ -96,7 +96,23 @@ footer { border-top:1px solid #111; padding:26px 0 0; margin-top:52px; font-size
 //    navigateur. Les deux se complètent, et la page le dit plutôt que de
 //    laisser croire à une preuve complète.
 
-const API = "https://in.baten.ai/api/packs/attest";
+// Le registre de la passerelle qui certifie ; à défaut, l'ancien registre des lots.
+const REGISTRES = ["https://in.baten.ai/v1/attest", "https://in.baten.ai/api/packs/attest"];
+
+// ⚠️ « Pas trouvée » ne se dit que si TOUS les registres ont répondu : l'un d'eux en panne n'est pas un non.
+async function chercherAuRegistre(h) {
+  let panne = null;
+  for (const api of REGISTRES) {
+    try {
+      const r = await fetch(`${api}?h=${encodeURIComponent(h)}`);
+      const d = await r.json();
+      if (!d.ok) throw new Error(d.error || "refus");
+      if (d.certified) return d;
+    } catch (e) { panne = e; }
+  }
+  if (panne) throw panne;
+  return { ok: true, certified: false };
+}
 
 function el(id) { return document.getElementById(id); }
 
@@ -133,17 +149,15 @@ async function verifier() {
   el("lede").textContent = "Interrogation du registre…";
 
   try {
-    const r = await fetch(`${API}?h=${encodeURIComponent(h)}`);
-    const d = await r.json();
-
-    if (!d.ok) throw new Error(d.error || "refus");
+    const d = await chercherAuRegistre(h);
 
     if (d.certified) {
       el("lede").textContent = "Cette empreinte figure au registre des certifications.";
       poser("oui", "Certifié", "Ce document a été certifié",
         "L'empreinte lue dans le tampon correspond à une certification enregistrée. " +
         "Elle établit qui atteste ce document, et depuis quand.",
-        { "Autorité": d.by || "—", "Certifié le": (d.at || "").slice(0, 10) });
+        { "Autorité": d.by || "—",
+          "Certifié le": d.at ? new Date(d.at).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "medium", timeZone: "UTC" }) + " (UTC)" : "—" });
     } else {
       // ⚠️ « Pas au registre » ne veut PAS dire « faux ». Un document
       //    authentique peut n'avoir jamais été certifié : il porte alors une

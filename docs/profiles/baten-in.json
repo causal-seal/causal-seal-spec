@@ -68,12 +68,23 @@
       "meaning": "SHA-256 over the sorted list of the sealed source documents, one `<sha256>  <filename>` line per document (the sha256sum format). The list itself is written beside the seal as `sources.sha256`, so a third party can recompute both and compare file by file.",
       "domain": "64 lowercase hex characters",
       "authority": "observed"
+    },
+    "context.pages_root": {
+      "meaning": "Root of the Merkle tree over the PAGES of the produced PDF. Each page hashes its own content together with its number and the total page count; the root binds them all. Replacing, removing, adding or reordering a page changes this root — the fraud a notary named as `five false pages and the sixth bearing the stamp`. Empty when the PDF could not be composed.",
+      "domain": "64 lowercase hex characters, or empty",
+      "authority": "observed"
+    },
+    "context.sections_digest": {
+      "meaning": "SHA-256 over the sorted list of the SUB-REPORTS, one `<sha256>  <filename>` line per section (the sha256sum format). The reading engine cuts a corpus where the subject changes, and each section is written as its own file beside the report. On a 1200-page corpus destined for twenty departments, each service receives ITS section — so a sub-report is a deliverable, and the seal covers it like the rest. Empty when no section was produced.",
+      "domain": "64 lowercase hex characters",
+      "authority": "observed"
     }
   },
   "notes": [
     "Parameter class names are fixed by SPEC §3.2 (identity / engine / field / shaping / context / x). BATEN IN previously emitted a 'sources.' class, which is NOT part of the standard and was rejected by the reference verifier; it is now carried under 'context.'.",
     "engine.model is 'asserted': the emitter names the model it loaded, without an immutable revision digest. No stronger claim is made.",
     "Seals emitted by the application carry no 'signature' member. Integrity (Level 1) is offline and free; authenticity (Level 2) is produced server-side, where the private key resides.",
-    "context.sources_digest binds the seal to the CONTENT of each source, not just their number and total size. Before it, replacing a document with another of the same size left the seal valid over sources that were no longer there."
+    "context.sources_digest binds the seal to the CONTENT of each source, not just their number and total size. Before it, replacing a document with another of the same size left the seal valid over sources that were no longer there.",
+    "context.sections_digest binds the seal to the SUB-REPORTS. They used to be overwritten one by one — only the final report survived. A five-hour generation that stopped left nothing at all."
   ]
 }

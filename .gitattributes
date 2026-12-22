@@ -9,3 +9,5 @@ test-vectors/*.json   -text
 test-vectors/*.pubkey -text
 pilot/*               -text
 *.json                text eol=lf
+docs/profiles/**/*.json -text
+docs/authorities.json   -text

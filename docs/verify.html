@@ -27,7 +27,7 @@
 <body>
 <div class="wrap">
   <h1>Causal Seal Verifier</h1>
-  <div class="sub">Level-1 integrity check, computed entirely in your browser — nothing is sent anywhere. Format: causal-seal/1.0.</div>
+  <div class="sub">Integrity (Level 1) and certification (Level 2), computed entirely in your browser — nothing is sent anywhere. Format: causal-seal/1.0.</div>
 
   <label>Seal (JSON)</label>
   <textarea id="seal" placeholder='{"spec":"causal-seal/1.0", ... ,"fingerprint":"..."}'></textarea>
@@ -45,7 +45,7 @@
   </div>
   <div id="result"></div>
 
-  <div class="foot">Causal Seal v1.0 reference verifier · integrity (L1) only — authenticity (L2) requires signature verification against the emitter's published key. A valid seal proves the record is intact and bound; it does not by itself prove the emitter's claims are virtuous (SPEC §7).</div>
+  <div class="foot">Causal Seal v1.0 reference verifier · integrity (L1), and certification (L2) against the <a href="authorities.json" style="color:#8a8f98">published authorities</a>. A valid seal proves the record is intact and bound; it does not by itself prove the emitter's claims are virtuous (SPEC §7).</div>
 </div>
 
 <script>
@@ -87,20 +87,54 @@ async function sha256hex(str){
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,"0")).join("");
 }
 
-function show(ok, lines){
+// Ed25519 verification (RFC 8032 §5.1.7), ported from ed25519_pure.py. ⚠️ VERIFICATION ONLY: not constant-time.
+const P = 2n**255n - 19n, L = 2n**252n + 27742317777372353535851937790883648493n;
+const mod = a => { const r = a % P; return r < 0n ? r + P : r; };
+const pow = (b, e) => { let r = 1n; b = mod(b); while (e > 0n){ if (e & 1n) r = r * b % P; b = b * b % P; e >>= 1n; } return r; };
+const D = mod(-121665n * pow(121666n, P - 2n)), I = pow(2n, (P - 1n) / 4n);
+function recoverX(y, sign){
+  if (y >= P) return null;
+  const x2 = mod((y * y - 1n) * pow(D * y * y + 1n, P - 2n));
+  if (x2 === 0n) return sign ? null : 0n;
+  let x = pow(x2, (P + 3n) / 8n);
+  if (mod(x * x - x2) !== 0n) x = x * I % P;
+  if (mod(x * x - x2) !== 0n) return null;
+  return (x & 1n) !== sign ? P - x : x;
+}
+const GY = mod(4n * pow(5n, P - 2n)), GX = recoverX(GY, 0n), G = [GX, GY, 1n, GX * GY % P];
+function add(p, q){
+  const a = mod((p[1] - p[0]) * (q[1] - q[0])), b = mod((p[1] + p[0]) * (q[1] + q[0])), c = mod(2n * p[3] * q[3] * D), d = mod(2n * p[2] * q[2]);
+  const e = b - a, f = d - c, g = d + c, h = b + a;
+  return [mod(e * f), mod(g * h), mod(f * g), mod(e * h)];
+}
+function mul(s, p){ let q = [0n, 1n, 1n, 0n]; while (s > 0n){ if (s & 1n) q = add(q, p); p = add(p, p); s >>= 1n; } return q; }
+const same = (p, q) => mod(p[0] * q[2] - q[0] * p[2]) === 0n && mod(p[1] * q[2] - q[1] * p[2]) === 0n;
+const hexBytes = h => Uint8Array.from(h.match(/../g), x => parseInt(x, 16));
+const little = b => b.reduceRight((n, x) => (n << 8n) | BigInt(x), 0n);
+function decompress(b){ const n = little(b), y = n & (2n**255n - 1n), x = recoverX(y, n >> 255n); return x === null ? null : [x, y, 1n, x * y % P]; }
+async function ed25519Verify(keyHex, message, sigHex){
+  if (!/^[0-9a-f]{64}$/.test(keyHex) || !/^[0-9a-f]{128}$/.test(sigHex)) return false;
+  const key = hexBytes(keyHex), sig = hexBytes(sigHex), A = decompress(key), R = decompress(sig.slice(0, 32)), s = little(sig.slice(32));
+  if (!A || !R || s >= L) return false;
+  const h = little(new Uint8Array(await crypto.subtle.digest("SHA-512", new Uint8Array([...sig.slice(0, 32), ...key, ...new TextEncoder().encode(message)])))) % L;
+  return same(mul(s, G), add(R, mul(h, A)));
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+
+function show(ok, lines, certified){
   const r = document.getElementById("result");
   r.className = ok ? "pass" : "fail";
-  r.innerHTML = "<div class='big'>" + (ok ? "🟢 Seal intact" : "🔴 Verification failed") + "</div>" + lines.join("<br>");
+  r.innerHTML = "<div class='big'>" + (certified ? "🟢 Seal intact and certified" : ok ? "🟢 Seal intact" : "🔴 Verification failed") + "</div>" + lines.join("<br>");
 }
 
 async function verify(){
   try {
     const seal = JSON.parse(document.getElementById("seal").value);
     for (const m of REQUIRED) if (!(m in seal)) return show(false, [`Missing required member: <b>${m}</b>`]);
-    if (seal.spec !== "causal-seal/1.0") return show(false, [`Unknown spec id: ${seal.spec}`]);
+    if (seal.spec !== "causal-seal/1.0") return show(false, [`Unknown spec id: ${esc(seal.spec)}`]);
     for (const [k,v] of Object.entries(seal.causal_state)){
-      if (!CLASSES.some(c => k.startsWith(c))) return show(false, [`Parameter outside defined classes: <b>${k}</b>`]);
-      if (typeof v !== "string") return show(false, [`Parameter <b>${k}</b> is not a string`]);
+      if (!CLASSES.some(c => k.startsWith(c))) return show(false, [`Parameter outside defined classes: <b>${esc(k)}</b>`]);
+      if (typeof v !== "string") return show(false, [`Parameter <b>${esc(k)}</b> is not a string`]);
     }
     const body = {};
     for (const [k,v] of Object.entries(seal)) if (k !== "fingerprint" && k !== "signature") body[k] = v;
@@ -108,25 +142,39 @@ async function verify(){
     if (expected !== seal.fingerprint)
       return show(false, ["Fingerprint mismatch — the seal or its causal state was altered after emission.",
                           `<span class='mono'>expected&nbsp;: ${expected}</span>`,
-                          `<span class='mono'>in seal&nbsp;&nbsp;&nbsp;: ${seal.fingerprint}</span>`]);
-    const lines = [`Integrity verified (Level 1). Declared emitter: <b>${seal.emitter}</b> · emitted ${seal.timestamp}`,
-                   `${Object.keys(seal.causal_state).length} causal parameters sealed · dictionary: <span class='mono'>${seal.dictionary}</span>`];
+                          `<span class='mono'>in seal&nbsp;&nbsp;&nbsp;: ${esc(seal.fingerprint)}</span>`]);
+    const lines = [`Integrity verified (Level 1). Declared emitter: <b>${esc(seal.emitter)}</b> · emitted ${esc(seal.timestamp)}`,
+                   `${Object.keys(seal.causal_state).length} causal parameters sealed · dictionary: <span class='mono'>${esc(seal.dictionary)}</span>`];
     const out = document.getElementById("output").value;
     if (out.length){
       const oh = await sha256hex(out);
       if (oh !== seal.output_hash) return show(false, ["Fingerprint valid, but the seal is <b>not bound to this output</b> — the pasted text differs from the sealed one."]);
       lines.push("Output binding verified — this exact text is the one that was sealed.");
     }
-    // Say it out loud. A signature nobody checks is worse than no signature at
-    // all: it reads as authenticity while nothing was verified. This page does
-    // Level 1 only; the command-line verifier does Level 2.
-    if (seal.signature)
-      lines.push("<b>Note:</b> this seal carries a signature, which was <b>not</b> checked here — " +
-                 "this page verifies integrity only. For authenticity (Level 2), run " +
-                 "<span class='mono'>causal-seal verify seal.json --public-key &lt;key&gt;</span> " +
-                 "against the emitter's published key.");
-    show(true, lines);
-  } catch(e){ show(false, ["Invalid input: " + e.message]); }
+    // Level 2 (SPEC §5.2): who says so? The signature covers the fingerprint, checked just above.
+    // A signature that no published authority made is NEVER shown as a certification.
+    let certifiedBy = null;
+    if ("signature" in seal){
+      let list;
+      try { const r = await fetch("authorities.json", { cache: "no-store" }); if (!r.ok) throw 0; list = (await r.json()).authorities; }
+      catch { list = null; }
+      if (!list) lines.push("<b>Certification not checked</b> — the list of authorities could not be loaded. This says nothing about the document: try again.");
+      else {
+        for (const a of list) if (a.algorithm === "Ed25519" && await ed25519Verify(a.public_key, seal.fingerprint, String(seal.signature))){ certifiedBy = a; break; }
+        if (!certifiedBy)
+          return show(false, ["The text is intact, but its <b>certification is not valid</b>: no published authority made this signature.",
+                              "Do not rely on this document as certified."]);
+      }
+    } else lines.push("Not certified — this seal proves integrity only. Nobody attests it.");
+    if (certifiedBy){
+      const c = [`<b>Certified by ${esc(certifiedBy.name)}</b> <span style='font-size:.72rem;color:#8a8f98'>${esc(certifiedBy.expansion ?? "")}</span>`,
+                 `${esc(certifiedBy.description)} · ${esc(certifiedBy.operator)}`,
+                 `Key: <span class='mono'>${esc(certifiedBy.public_key)}</span>`];
+      if (certifiedBy.status !== "active") c.push(`<b>Warning:</b> this key is ${esc(certifiedBy.status)}${certifiedBy.until ? " since " + esc(certifiedBy.until) : ""}. The date of certification decides.`);
+      lines.unshift(...c);
+    }
+    show(true, lines, certifiedBy);
+  } catch(e){ show(false, ["Invalid input: " + esc(e.message)]); }
 }
 </script>
 </body>

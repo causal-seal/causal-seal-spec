@@ -1,0 +1,65 @@
+{
+  "profile": "yaqra",
+  "emitter": "yaqra/1.0",
+  "spec": "causal-seal/1.0",
+  "description": "Parameter dictionary for seals emitted by YAQRA (yaqra.baten.ai), the research engine that reads web sources and writes a cited report. Declares the MEANING, value domain and AUTHORITY of each causal parameter, not how it is computed. Published per Causal Seal SPEC §3.3.",
+  "authority_values": {
+    "observed": "the emitter directly observed the value at generation time",
+    "asserted": "supplied to the emitter without independent verification",
+    "derived": "computed by the emitter from other state",
+    "attested": "produced/verified by a trusted control plane"
+  },
+  "parameters": {
+    "identity.reference": {
+      "meaning": "Reference of the document within its account: N- for a Note, R- for a Report, a sequential number per account and per kind, then the month of creation (e.g. R-363 \u00b7 12-2026). Unique only within one account: never rely on the number alone, verify the seal.",
+      "domain": "string",
+      "authority": "observed"
+    },
+    "engine.version": {
+      "meaning": "Version of the YAQRA engine that searched, read and selected the passages.",
+      "domain": "string (semantic version)",
+      "authority": "observed"
+    },
+    "shaping.tier": {
+      "meaning": "The account tier the search ran under; it sets how many pages are read and how long the report may be.",
+      "domain": ["Public", "Pro", "Organisation"],
+      "authority": "observed"
+    },
+    "shaping.pages": {
+      "meaning": "Number of pages the tier allows the engine to read per search.",
+      "domain": "integer",
+      "authority": "observed"
+    },
+    "shaping.max_tokens": {
+      "meaning": "Output budget ceiling applied to the writing step.",
+      "domain": "integer",
+      "authority": "observed"
+    },
+    "shaping.scope": {
+      "meaning": "The breadth requested of the report by the tier.",
+      "domain": "string",
+      "authority": "observed"
+    },
+    "context.sources_count": {
+      "meaning": "Number of distinct source addresses (URLs) among the passages handed to the writer.",
+      "domain": "integer",
+      "authority": "derived"
+    },
+    "context.passages_count": {
+      "meaning": "Number of passages handed to the writer. The report cites them by number, as [n].",
+      "domain": "integer",
+      "authority": "observed"
+    },
+    "context.passages_digest": {
+      "meaning": "SHA-256 over the list of the passages handed to the writer, ordered by their number, one `<sha256 of the passage text>  [n] <url>` line per passage (the sha256sum format). The list itself is written beside the seal as `sources.sha256`, so a third party can recompute both and check that each citation [n] designates the very text that was read.",
+      "domain": "64 lowercase hex characters",
+      "authority": "observed"
+    }
+  },
+  "notes": [
+    "Parameter class names are fixed by SPEC §3.2 (identity / engine / field / shaping / context / x).",
+    "YAQRA does not keep a copy of whole web pages: it keeps the passages that were read. The seal binds those passages, by content, by address and by number, which is exactly what the report's citations point to.",
+    "output_hash is the SHA-256 of the report as delivered, including its dated header (question asked, sources read up to, written on).",
+    "Seals emitted by YAQRA carry no 'signature' member: integrity (Level 1) only. Certification by a third party (Level 2) is a separate step."
+  ]
+}

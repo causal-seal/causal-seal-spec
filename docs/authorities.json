@@ -1,0 +1,17 @@
+{
+  "authorities": [
+    {
+      "id": "baten-cdq",
+      "name": "BATEN CDQ",
+      "expansion": "Certified Data Quantum",
+      "description": "Certification service of BATEN Technologies",
+      "operator": "SAHLA MADINA SARL A.U",
+      "country": "MA",
+      "algorithm": "Ed25519",
+      "public_key": "0f1e597ad45b0581b6540c614c244650520fe7ef03f20558dcc7094771cc9978",
+      "since": "2026-11-26",
+      "status": "active",
+      "registry": "https://in.baten.ai/api/packs/attest?h="
+    }
+  ]
+}

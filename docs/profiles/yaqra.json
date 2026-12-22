@@ -21,13 +21,8 @@
       "authority": "observed"
     },
     "shaping.tier": {
-      "meaning": "The account tier the search ran under; it sets how many pages are read and how long the report may be.",
+      "meaning": "The account tier the search ran under; it sets how much is read and how long the report may be.",
       "domain": ["Public", "Pro", "Organisation"],
-      "authority": "observed"
-    },
-    "shaping.pages": {
-      "meaning": "Number of pages the tier allows the engine to read per search.",
-      "domain": "integer",
       "authority": "observed"
     },
     "shaping.max_tokens": {
